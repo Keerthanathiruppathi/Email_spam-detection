@@ -1,6 +1,10 @@
 import streamlit as st
 import joblib
 import re
+import time
+import plotly.graph_objects as go
+
+from datetime import datetime
 from src.preprocess import clean_text
 
 
@@ -33,16 +37,23 @@ model, vectorizer = load_model()
 
 
 # ============================================================
+# SESSION STATE
+# ============================================================
+
+if "history" not in st.session_state:
+    st.session_state.history = []
+
+
+if "email_text" not in st.session_state:
+    st.session_state.email_text = ""
+
+
+# ============================================================
 # CUSTOM CSS
 # ============================================================
 
 st.html("""
 <style>
-
-html, body {
-    margin: 0;
-    padding: 0;
-}
 
 .stApp {
 
@@ -52,16 +63,19 @@ html, body {
             rgba(124, 58, 237, 0.30),
             transparent 25%
         ),
+
         radial-gradient(
             circle at 90% 10%,
             rgba(6, 182, 212, 0.25),
             transparent 25%
         ),
+
         radial-gradient(
             circle at 50% 100%,
             rgba(236, 72, 153, 0.15),
             transparent 30%
         ),
+
         linear-gradient(
             135deg,
             #050816,
@@ -73,25 +87,19 @@ html, body {
 }
 
 
-/* Hide Streamlit header */
-
 header {
     visibility: hidden;
 }
 
-
-/* Hide footer */
 
 footer {
     visibility: hidden;
 }
 
 
-/* Main container */
-
 .block-container {
 
-    max-width: 1200px;
+    max-width: 1250px;
 
     padding-top: 35px !important;
 
@@ -333,7 +341,7 @@ textarea:focus {
 
     width: 100%;
 
-    height: 55px;
+    min-height: 52px;
 
     border: none;
 
@@ -341,7 +349,7 @@ textarea:focus {
 
     color: white;
 
-    font-size: 16px;
+    font-size: 15px;
 
     font-weight: 800;
 
@@ -372,18 +380,25 @@ textarea:focus {
 
 
 /* ============================================================
-   RESULT CARDS
+   RESULT
    ============================================================ */
 
-.spam {
+.result-card {
 
     margin-top: 25px;
 
-    padding: 32px;
+    padding: 35px;
 
     text-align: center;
 
     border-radius: 24px;
+
+    animation:
+        slideUp 0.6s ease;
+}
+
+
+.spam {
 
     background:
         linear-gradient(
@@ -400,14 +415,6 @@ textarea:focus {
 
 .safe {
 
-    margin-top: 25px;
-
-    padding: 32px;
-
-    text-align: center;
-
-    border-radius: 24px;
-
     background:
         linear-gradient(
             135deg,
@@ -423,7 +430,10 @@ textarea:focus {
 
 .result-icon {
 
-    font-size: 55px;
+    font-size: 60px;
+
+    animation:
+        pop 0.5s ease;
 }
 
 
@@ -451,8 +461,51 @@ textarea:focus {
 }
 
 
+@keyframes slideUp {
+
+    from {
+
+        opacity: 0;
+
+        transform:
+            translateY(25px);
+    }
+
+    to {
+
+        opacity: 1;
+
+        transform:
+            translateY(0);
+    }
+}
+
+
+@keyframes pop {
+
+    0% {
+
+        transform: scale(0.5);
+
+        opacity: 0;
+    }
+
+    80% {
+
+        transform: scale(1.15);
+    }
+
+    100% {
+
+        transform: scale(1);
+
+        opacity: 1;
+    }
+}
+
+
 /* ============================================================
-   STATISTICS
+   STAT
    ============================================================ */
 
 .stat {
@@ -491,6 +544,43 @@ textarea:focus {
     margin-top: 5px;
 
     letter-spacing: 1px;
+}
+
+
+/* ============================================================
+   HISTORY
+   ============================================================ */
+
+.history-item {
+
+    background:
+        rgba(255,255,255,0.04);
+
+    border:
+        1px solid
+        rgba(255,255,255,0.08);
+
+    border-radius: 15px;
+
+    padding: 16px;
+
+    margin-bottom: 10px;
+
+    color: #d5dbea;
+}
+
+
+.history-spam {
+
+    border-left:
+        4px solid #ef4444;
+}
+
+
+.history-safe {
+
+    border-left:
+        4px solid #10b981;
 }
 
 
@@ -535,7 +625,7 @@ textarea:focus {
 
 
 # ============================================================
-# HERO SECTION
+# HERO
 # ============================================================
 
 st.html("""
@@ -552,8 +642,8 @@ st.html("""
     <div class="hero-subtitle">
         Detect unwanted and suspicious emails using
         Natural Language Processing and Machine Learning.
-        Analyze your email instantly with an intelligent
-        spam detection system.
+        Analyze your email instantly with intelligent
+        spam detection.
     </div>
 
 </div>
@@ -561,7 +651,74 @@ st.html("""
 
 
 # ============================================================
-# MAIN CONTENT
+# SAMPLE EMAILS
+# ============================================================
+
+st.html("""
+<div class="card-title">
+    🧪 Try Sample Emails
+</div>
+
+<div class="card-description">
+    Test the model instantly using one of these examples.
+</div>
+""")
+
+
+sample1, sample2, sample3 = st.columns(3)
+
+
+with sample1:
+
+    if st.button("🚨 Sample Spam", use_container_width=True):
+
+        st.session_state.email_text = """
+Congratulations! You have won a $1,000 cash prize!
+You are selected as our lucky winner.
+Click this link immediately to claim your reward:
+http://claim-your-prize.example.com
+"""
+
+        st.rerun()
+
+
+with sample2:
+
+    if st.button("🎁 Promotional Spam", use_container_width=True):
+
+        st.session_state.email_text = """
+FREE OFFER! Get 90% discount on your purchase.
+Limited time offer. Click here now to receive
+your exclusive reward.
+"""
+
+        st.rerun()
+
+
+with sample3:
+
+    if st.button("✅ Safe Email", use_container_width=True):
+
+        st.session_state.email_text = """
+Hi John,
+
+Just a reminder that our project meeting is
+scheduled for tomorrow at 10 AM.
+
+Please bring the latest project report.
+
+Regards,
+Keerthana
+"""
+
+        st.rerun()
+
+
+st.write("")
+
+
+# ============================================================
+# MAIN AREA
 # ============================================================
 
 left, right = st.columns(
@@ -585,28 +742,25 @@ with left:
 
         <div class="card-description">
             Paste the content of an email below.
-            MailGuard AI will analyze the message
-            and classify it as Spam or Not Spam.
+            Our machine learning model will analyze
+            the message and classify it.
         </div>
 
     </div>
     """)
 
+
     email_text = st.text_area(
         "Email message",
+        value=st.session_state.email_text,
         height=270,
-        placeholder=(
-            "Paste your email message here...\n\n"
-            "Example:\n"
-            "Congratulations! You have won a $1000 "
-            "cash prize. Click the link below to claim "
-            "your reward."
-        ),
+        placeholder="Paste your email message here...",
         label_visibility="collapsed"
     )
 
+
     analyze = st.button(
-        "🔍  ANALYZE EMAIL",
+        "🔍 ANALYZE EMAIL",
         use_container_width=True
     )
 
@@ -625,12 +779,13 @@ with right:
         </div>
 
         <div class="card-description">
-            Your email passes through an intelligent
-            NLP and machine learning pipeline.
+            Your email passes through a machine learning
+            pipeline.
         </div>
 
     </div>
     """)
+
 
     st.html("""
     <div class="feature">
@@ -642,13 +797,15 @@ with right:
         </div>
 
         <div class="feature-text">
-            Cleans and prepares the email text.
+            Cleans and normalizes the email text.
         </div>
 
     </div>
     """)
 
+
     st.write("")
+
 
     st.html("""
     <div class="feature">
@@ -656,18 +813,19 @@ with right:
         <div class="feature-icon">🔢</div>
 
         <div class="feature-title">
-            TF-IDF Vectorization
+            TF-IDF
         </div>
 
         <div class="feature-text">
-            Converts email text into numerical
-            features.
+            Converts text into numerical features.
         </div>
 
     </div>
     """)
 
+
     st.write("")
+
 
     st.html("""
     <div class="feature">
@@ -675,12 +833,11 @@ with right:
         <div class="feature-icon">🤖</div>
 
         <div class="feature-title">
-            Naive Bayes
+            Multinomial Naive Bayes
         </div>
 
         <div class="feature-text">
-            Classifies the message as Spam or
-            Not Spam.
+            Predicts Spam or Not Spam.
         </div>
 
     </div>
@@ -701,29 +858,31 @@ if analyze:
 
     else:
 
-        with st.spinner("🧠 Analyzing your email..."):
+        with st.spinner(
+            "🧠 Analyzing your email..."
+        ):
 
-            # Your existing preprocessing
-            cleaned_text = clean_text(email_text)
+            time.sleep(0.7)
 
-            # Your existing TF-IDF vectorizer
+            cleaned_text = clean_text(
+                email_text
+            )
+
             vectorized_text = vectorizer.transform(
                 [cleaned_text]
             )
 
-            # Your existing ML model
             prediction = model.predict(
                 vectorized_text
             )
 
-        result = prediction[0]
+
+        result = int(prediction[0])
 
 
         # ====================================================
-        # CONFIDENCE
+        # PROBABILITY
         # ====================================================
-
-        confidence = None
 
         if hasattr(model, "predict_proba"):
 
@@ -731,31 +890,91 @@ if analyze:
                 vectorized_text
             )[0]
 
-            confidence = (
-                max(probabilities) * 100
+            classes = list(model.classes_)
+
+            probability_map = {
+                int(cls): float(prob)
+                for cls, prob in zip(
+                    classes,
+                    probabilities
+                )
+            }
+
+            spam_probability = (
+                probability_map.get(1, 0)
+                * 100
             )
 
-
-        if confidence is not None:
-
-            confidence_text = (
-                f"{confidence:.1f}%"
+            safe_probability = (
+                probability_map.get(0, 0)
+                * 100
             )
 
         else:
 
-            confidence_text = "High"
+            if result == 1:
+
+                spam_probability = 100
+                safe_probability = 0
+
+            else:
+
+                spam_probability = 0
+                safe_probability = 100
+
+
+        confidence = max(
+            spam_probability,
+            safe_probability
+        )
 
 
         # ====================================================
-        # SPAM RESULT
+        # SAVE HISTORY
+        # ====================================================
+
+        history_item = {
+
+            "time":
+                datetime.now().strftime(
+                    "%d %b %Y, %I:%M %p"
+                ),
+
+            "prediction":
+                "SPAM"
+                if result == 1
+                else "NOT SPAM",
+
+            "confidence":
+                confidence,
+
+            "preview":
+                email_text[:80]
+                .replace("\n", " ")
+        }
+
+
+        st.session_state.history.insert(
+            0,
+            history_item
+        )
+
+
+        # Keep only latest 10
+        st.session_state.history = (
+            st.session_state.history[:10]
+        )
+
+
+        # ====================================================
+        # RESULT
         # ====================================================
 
         if result == 1:
 
             st.html(
                 f"""
-                <div class="spam">
+                <div class="result-card spam">
 
                     <div class="result-icon">
                         🚨
@@ -768,13 +987,14 @@ if analyze:
                     <div class="result-text">
 
                         This email has been classified
-                        as <strong>SPAM</strong> by the
-                        machine learning model.
+                        as <strong>SPAM</strong>.
 
                         <br><br>
 
-                        Detection Confidence:
-                        <strong>{confidence_text}</strong>
+                        Model Confidence:
+                        <strong>
+                            {confidence:.2f}%
+                        </strong>
 
                     </div>
 
@@ -782,16 +1002,11 @@ if analyze:
                 """
             )
 
-
-        # ====================================================
-        # SAFE RESULT
-        # ====================================================
-
         else:
 
             st.html(
                 f"""
-                <div class="safe">
+                <div class="result-card safe">
 
                     <div class="result-icon">
                         ✅
@@ -808,14 +1023,99 @@ if analyze:
 
                         <br><br>
 
-                        Detection Confidence:
-                        <strong>{confidence_text}</strong>
+                        Model Confidence:
+                        <strong>
+                            {confidence:.2f}%
+                        </strong>
 
                     </div>
 
                 </div>
                 """
             )
+
+
+        # ====================================================
+        # PROBABILITY VISUALIZATION
+        # ====================================================
+
+        st.write("")
+        st.write("")
+
+
+        st.html("""
+        <div class="card-title">
+            📊 Prediction Probability
+        </div>
+
+        <div class="card-description">
+            Probability scores generated by the
+            trained classification model.
+        </div>
+        """)
+
+
+        fig = go.Figure()
+
+
+        fig.add_trace(
+            go.Bar(
+                x=[
+                    "Not Spam",
+                    "Spam"
+                ],
+
+                y=[
+                    safe_probability,
+                    spam_probability
+                ],
+
+                text=[
+                    f"{safe_probability:.1f}%",
+                    f"{spam_probability:.1f}%"
+                ],
+
+                textposition="auto"
+            )
+        )
+
+
+        fig.update_layout(
+
+            height=350,
+
+            yaxis=dict(
+                range=[0, 100],
+                title="Probability (%)"
+            ),
+
+            xaxis=dict(
+                title=""
+            ),
+
+            showlegend=False,
+
+            margin=dict(
+                l=20,
+                r=20,
+                t=30,
+                b=20
+            ),
+
+            paper_bgcolor="rgba(0,0,0,0)",
+
+            plot_bgcolor="rgba(0,0,0,0)",
+
+            font=dict(
+                color="white"
+            )
+        )
+
+
+        st.plotly_chart(
+            fig,
+            use_container_width=True
+        )
 
 
         # ====================================================
@@ -838,11 +1138,9 @@ if analyze:
         )
 
 
-        st.write("")
-
         st.html("""
         <div class="card-title">
-            📊 Email Analysis
+            📈 Email Statistics
         </div>
         """)
 
@@ -908,11 +1206,94 @@ if analyze:
 
 
 # ============================================================
+# HISTORY
+# ============================================================
+
+st.write("")
+st.write("")
+
+
+st.html("""
+<div class="card-title">
+    🕘 Prediction History
+</div>
+
+<div class="card-description">
+    Your latest email analysis results are shown below.
+</div>
+""")
+
+
+if st.session_state.history:
+
+    for item in st.session_state.history:
+
+        if item["prediction"] == "SPAM":
+
+            css_class = "history-spam"
+            icon = "🚨"
+
+        else:
+
+            css_class = "history-safe"
+            icon = "✅"
+
+
+        st.html(
+            f"""
+            <div class="history-item {css_class}">
+
+                <strong>
+                    {icon} {item["prediction"]}
+                </strong>
+
+                &nbsp;&nbsp;
+
+                <span>
+                    Confidence:
+                    {item["confidence"]:.1f}%
+                </span>
+
+                <br>
+
+                <small>
+                    {item["time"]}
+                </small>
+
+                <br><br>
+
+                <span>
+                    {item["preview"]}...
+                </span>
+
+            </div>
+            """
+        )
+
+
+    if st.button(
+        "🗑️ Clear Prediction History",
+        use_container_width=True
+    ):
+
+        st.session_state.history = []
+
+        st.rerun()
+
+else:
+
+    st.info(
+        "No predictions yet. Analyze an email to create history."
+    )
+
+
+# ============================================================
 # HOW IT WORKS
 # ============================================================
 
 st.write("")
 st.write("")
+
 
 st.html("""
 <div class="card-title">
@@ -920,8 +1301,8 @@ st.html("""
 </div>
 
 <div class="card-description">
-    Four simple steps transform your email into
-    an intelligent spam prediction.
+    Four steps transform your email into an
+    intelligent spam prediction.
 </div>
 """)
 
@@ -943,8 +1324,7 @@ with step1:
         </div>
 
         <div class="feature-text">
-            Enter the email message you want
-            to analyze.
+            Enter an email message.
         </div>
 
     </div>
@@ -965,7 +1345,7 @@ with step2:
         </div>
 
         <div class="feature-text">
-            NLP preprocessing cleans the email.
+            NLP preprocessing cleans the text.
         </div>
 
     </div>
@@ -1007,7 +1387,7 @@ with step4:
         </div>
 
         <div class="feature-text">
-            ML predicts Spam or Not Spam.
+            Naive Bayes predicts the category.
         </div>
 
     </div>
@@ -1021,6 +1401,7 @@ with step4:
 st.write("")
 st.write("")
 
+
 st.html("""
 <div class="card">
 
@@ -1029,12 +1410,12 @@ st.html("""
     </div>
 
     <div class="card-description">
-        Python &nbsp;•&nbsp;
-        Natural Language Processing &nbsp;•&nbsp;
-        TF-IDF &nbsp;•&nbsp;
-        Naive Bayes &nbsp;•&nbsp;
-        Scikit-learn &nbsp;•&nbsp;
-        Streamlit
+
+        Python • Pandas • NumPy • NLTK •
+        Scikit-learn • TF-IDF •
+        Multinomial Naive Bayes •
+        Plotly • Streamlit
+
     </div>
 
 </div>
@@ -1056,7 +1437,7 @@ st.html("""
 
     <br><br>
 
-    Built with Python • NLP • Machine Learning • Streamlit
+    <strong> All rights reserved and developed by Keerthana✨ </strong>
 
 </div>
 """)
